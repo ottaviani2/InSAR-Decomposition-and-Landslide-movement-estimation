@@ -9,7 +9,7 @@ function [DK_grid, DT_grid, DI_grid] = calculate_slope_velocity_smoothing_versio
 % Set default max_distance if not provided
 if nargin < 7
     % Set default distance threshold to 50 meters
-    max_distance = 50;
+    max_distance = 20;
 end
 
 % Slope parameters (α = slope angle, β = slope azimuth)
@@ -20,7 +20,7 @@ s_z = size(data,2);
 % Create meshgrid
 [X, Y] = meshgrid(x_grid, y_grid);
 
-% Read and interpolate all SAR data
+% Read and apply distance filter to all SAR data
 for i = 1:s_z
     [inc,hdg,los, valid_mask] = read_sar(data{i}, X, Y, idx(i), max_distance);
     inc_t{i} = inc;
@@ -29,17 +29,21 @@ for i = 1:s_z
     valid_mask_t{i} = valid_mask;
 end
 
-% Create combined validity mask (all datasets must have valid data)
-combined_valid_mask = valid_mask_t{1};
-for i = 2:s_z
-    combined_valid_mask = combined_valid_mask & valid_mask_t{i};
-end
-
-% INTERPOLATE THE VELOCITY GRIDS TO FILL GAPS
-%fprintf('Interpolating velocity grids...\n');
+% INTERPOLATE THE VELOCITY GRIDS TO FILL GAPS ACROSS ENTIRE SURFACE
+% This happens AFTER distance filtering
+fprintf('Interpolating velocity grids across entire surface...\n');
 for i = 1:s_z
+    % Apply the valid_mask: set values outside max_distance to NaN
+    los_t{i}(~valid_mask_t{i}) = NaN;
+    inc_t{i}(~valid_mask_t{i}) = NaN;
+    hdg_t{i}(~valid_mask_t{i}) = NaN;
+    
+    % Now interpolate to fill the entire grid
     los_t{i} = interpolate_grid(los_t{i}, X, Y);
-    %fprintf('Dataset %d: Interpolated %d NaN values\n', i, sum(isnan(los_t{i}(:))));
+    inc_t{i} = interpolate_grid(inc_t{i}, X, Y);
+    hdg_t{i} = interpolate_grid(hdg_t{i}, X, Y);
+    
+    fprintf('Dataset %d: Interpolated across entire surface\n', i);
 end
 
 % Initialize output grids
@@ -48,16 +52,11 @@ DK_grid = nan(nrows, ncols); % Slope-parallel motion
 DT_grid = nan(nrows, ncols); % Vertical motion
 DI_grid = nan(nrows, ncols); % Normal motion (perpendicular to slope)
 
-% Loop over grid points
+% Loop over ALL grid points (no validity mask check needed since we interpolated everywhere)
 for i = 1:nrows
     for j = 1:ncols
-
-        % Skip if no valid data at this point
-        if ~combined_valid_mask(i,j)
-            continue;
-        end
         
-        % Collect LOS velocities (now all should be interpolated)
+        % Collect LOS velocities and geometry
         los_values = zeros(s_z, 1);
         valid_data = true;
         
@@ -92,10 +91,6 @@ for i = 1:nrows
     end
 end
 
-DK_grid = flip(flip(DK_grid,2),1);
-DT_grid = flip(flip(DT_grid,2),1);
-DI_grid = flip(flip(DI_grid,2),1);
-
 % Only save points with valid data
 valid_indices = ~isnan(DK_grid(:));
 % T = [X(valid_indices) Y(valid_indices) DK_grid(valid_indices) DT_grid(valid_indices) DI_grid(valid_indices)];
@@ -109,11 +104,11 @@ function smoothed_grid = interpolate_grid(grid, X, Y)
     nan_mask = isnan(grid);
     nan_count = sum(nan_mask(:));
     
-    %fprintf('  Processing grid: %d NaN values out of %d total points\n', nan_count, numel(grid));
+    fprintf('  Processing grid: %d NaN values out of %d total points\n', nan_count, numel(grid));
     
     % Parameters for Gaussian smoothing
     sigma = 1.5;  % Standard deviation of Gaussian kernel (adjust for more/less smoothing)
-    kernel_size = 2*ceil(6*sigma) + 1; % Kernel size (typically 6*sigma + 1)
+    kernel_size = 2*ceil(2*sigma) + 1; % Kernel size (typically 6*sigma + 1)
     
     % Step 1: First fill NaN values if they exist
     if nan_count > 0
@@ -125,11 +120,7 @@ function smoothed_grid = interpolate_grid(grid, X, Y)
     % Apply Gaussian smoothing
     smoothed_grid = gaussian_smooth(grid_filled, sigma, kernel_size);
     
-    % Restore NaN values at locations where ALL surrounding values were NaN
-    % (optional - comment out if you want to fill all NaN values)
-    % smoothed_grid = restore_isolated_nans(smoothed_grid, nan_mask, grid);
-    
-    %fprintf('  Applied Gaussian smoothing with sigma=%.2f\n', sigma);
+    fprintf('  Applied Gaussian smoothing with sigma=%.2f\n', sigma);
 end
 
 function filled_grid = fill_nan_values(grid, X, Y)
@@ -143,7 +134,10 @@ function filled_grid = fill_nan_values(grid, X, Y)
     
     if sum(valid_mask(:)) < 3
         % Not enough valid points, fill with mean
-        mean_val = mean(grid(:));
+        mean_val = nanmean(grid(:));
+        if isnan(mean_val)
+            mean_val = 0;
+        end
         filled_grid(isnan(filled_grid)) = mean_val;
         return;
     end
@@ -191,99 +185,7 @@ function smoothed = gaussian_smooth(grid, sigma, kernel_size)
     end
 end
 
-function result = restore_isolated_nans(smoothed_grid, original_nan_mask, original_grid)
-    % Restore NaN values where they were completely isolated (optional)
-    
-    result = smoothed_grid;
-    [rows, cols] = size(original_grid);
-    
-    % For each original NaN location, check if it was completely surrounded by NaNs
-    for i = 1:rows
-        for j = 1:cols
-            if original_nan_mask(i,j)
-                % Check if this NaN was isolated (all neighbors were also NaN)
-                neighbor_count = 0;
-                valid_neighbor_count = 0;
-                
-                for di = -1:1
-                    for dj = -1:1
-                        if di == 0 && dj == 0
-                            continue;
-                        end
-                        
-                        ni = i + di;
-                        nj = j + dj;
-                        
-                        if ni >= 1 && ni <= rows && nj >= 1 && nj <= cols
-                            neighbor_count = neighbor_count + 1;
-                            if ~isnan(original_grid(ni,nj))
-                                valid_neighbor_count = valid_neighbor_count + 1;
-                            end
-                        end
-                    end
-                end
-                
-                % If this point had no valid neighbors, restore NaN
-                if valid_neighbor_count == 0
-                    result(i,j) = NaN;
-                end
-            end
-        end
-    end
-end
-
-function result = simple_interpolation(grid)
-    % Simple interpolation using moving average
-    % This gives you the behavior you described: 5 -> 0 becomes 5 -> 2.5 -> 0
-    
-    result = grid;
-    [rows, cols] = size(grid);
-    
-    % Multiple passes to fill gaps
-    for pass = 1:10 % Multiple passes for better filling
-        changed = false;
-        
-        for i = 1:rows
-            for j = 1:cols
-                if isnan(result(i,j))
-                    % Get neighborhood values
-                    neighbors = [];
-                    
-                    % Check 8-connected neighbors
-                    for di = -1:1
-                        for dj = -1:1
-                            if di == 0 && dj == 0
-                                continue;
-                            end
-                            
-                            ni = i + di;
-                            nj = j + dj;
-                            
-                            if ni >= 1 && ni <= rows && nj >= 1 && nj <= cols
-                                if ~isnan(result(ni,nj))
-                                    neighbors = [neighbors, result(ni,nj)];
-                                end
-                            end
-                        end
-                    end
-                    
-                    % If we have neighbors, interpolate
-                    if ~isempty(neighbors)
-                        result(i,j) = mean(neighbors);
-                        changed = true;
-                    end
-                end
-            end
-        end
-        
-        % If no changes in this pass, we're done
-        if ~changed
-            break;
-        end
-    end
-end
-
-function [inc,hdg,los,valid_mask] = read_sar(data, X, Y, idx,max_distance)
+function [inc,hdg,los,valid_mask] = read_sar(data, X, Y, idx, max_distance)
     data_x = data.easting;
     data_y = data.northing;
 
@@ -294,11 +196,6 @@ function [inc,hdg,los,valid_mask] = read_sar(data, X, Y, idx,max_distance)
     data_inc = data.incidence_angle(valid_data_mask);
     data_hdg = data.track_angle(valid_data_mask);
     data_los = data.mean_velocity(valid_data_mask);
-    % data_x = data_x;
-    % data_y = data_y;
-    % data_inc = data.incidence_angle;
-    % data_hdg = data.track_angle;
-    % data_los = data.mean_velocity;
     
     % Interpolate data onto the grid
     F_inc = scatteredInterpolant(data_x, data_y, data_inc, 'linear',  'nearest');
@@ -310,28 +207,28 @@ function [inc,hdg,los,valid_mask] = read_sar(data, X, Y, idx,max_distance)
     hdg = deg2rad(F_hdg(X, Y));
     los = F_los(X, Y);
 
-    % Create validity mask based on successful interpolation and distance
+    % Create validity mask based on successful interpolation
     valid_mask = ~isnan(inc) & ~isnan(hdg) & ~isnan(los);
 
-    % Additional distance-based filtering
-    % if max_distance > 0
-    %     [nrows, ncols] = size(X);
-    %     for i = 1:nrows
-    %         for j = 1:ncols
-    %             if valid_mask(i,j)
-    %                 % Check distance to nearest data point
-    %                 distances = sqrt((X(i,j) - data_x).^2 + (Y(i,j) - data_y).^2);
-    %                 min_distance = min(distances);
-    %                 if min_distance > max_distance
-    %                     valid_mask(i,j) = false;
-    %                     inc(i,j) = NaN;
-    %                     hdg(i,j) = NaN;
-    %                     los(i,j) = NaN;
-    %                 end
-    %             end
-    %         end
-    %     end
-    % end
+    % Apply distance-based filtering to create validity mask
+    % Points beyond max_distance will be marked as invalid
+    if max_distance > 0
+        [nrows, ncols] = size(X);
+        for i = 1:nrows
+            for j = 1:ncols
+                if valid_mask(i,j)
+                    % Check distance to nearest data point
+                    distances = sqrt((X(i,j) - data_x).^2 + (Y(i,j) - data_y).^2);
+                    min_distance = min(distances);
+                    if min_distance > max_distance
+                        valid_mask(i,j) = false;
+                        % Don't set to NaN here - we'll do that in the main function
+                        % This way valid_mask tracks which points pass the distance filter
+                    end
+                end
+            end
+        end
+    end
 end
     
 function [a,b,c] = components(inc,hdg,alpha,beta,i,j)

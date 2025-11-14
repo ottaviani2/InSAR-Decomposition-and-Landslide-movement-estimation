@@ -5,10 +5,10 @@ close all;
 clc;
 
 %%
-% Grosotto
-% insar_Data = ["G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\800.csv"; 
-%               "G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\274.csv"; 
-%               "G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\271.csv"];
+%Grosotto
+insar_Data = ["C:\Users\Francion_Specialist2\Documents\Grosotto\800-799.csv"; 
+              "C:\Users\Francion_Specialist2\Documents\Grosotto\274.csv"; 
+              "C:\Users\Francion_Specialist2\Documents\Grosotto\271.csv"];
 
 %Masuccio
 % insar_Data = ["G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\800_32632_rotated.csv"; 
@@ -16,9 +16,9 @@ clc;
 %               "G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\271_32632_rotated.csv"];
 
 %Masuccio_new
-insar_Data = ["G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\800_rotated.csv"; 
-              "G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\274_rotated.csv";
-              "G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\271_rotated.csv"];
+% insar_Data = ["G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\800_rotated.csv"; 
+%               "G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\274_rotated.csv";
+%               "G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_estimation\Thikness_from_InSAR\271_rotated.csv"];
 
 
 % Alcoy
@@ -26,9 +26,9 @@ insar_Data = ["G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Test_thickness_est
 %               "G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Alcoy_Spain\gis\shape\csv\226_small_rotated_new.csv"; 
 %               "G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Alcoy_Spain\gis\shape\csv\845_small_rotated_new.csv"];
 
-%[A,R] = readgeoraster("G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\ARPA_Lombardia\3D_Model\Grosotto\Grosotto_Filled_3_cut.tif","OutputType","double");
-[A,R] = readgeoraster("G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\ARPA_Lombardia\3D_Model\Masuccio\DTM_Masuccio_RS3_Filled_Clipped.tif","OutputType","double");
-%[A,R] = readgeoraster("G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\ARPA_Lombardia\3D_Model\DTM_Masuccio_Filled_Rotated_2.tif","OutputType","double");
+[A,R] = readgeoraster("G:/Il mio Drive/Dottorato/UPGRADE/Case_Studies/ARPA_Lombardia/3D_Model/Grosotto/Grosotto_DTM_anno2025_clip.tif","OutputType","double");
+% [A,R] = readgeoraster("G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\ARPA_Lombardia\3D_Model\Masuccio\DTM_Masuccio_RS3_Filled_Clipped.tif","OutputType","double");
+% [A,R] = readgeoraster("G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\ARPA_Lombardia\3D_Model\DTM_Masuccio_Filled_Rotated_2.tif","OutputType","double");
 % [A,R] = readgeoraster("G:\Il mio Drive\Dottorato\UPGRADE\Case_Studies\Alcoy_Spain\DTM_2_Clipped_32630_rotated_filled.tif","OutputType","double");
 
 data{1} = readtable(insar_Data(1),'ReadVariableNames', true);
@@ -37,13 +37,14 @@ data{3} = readtable(insar_Data(3),'ReadVariableNames', true);
 
 %%
 % Parameters
-f = 0.1;                % Basal friction coefficient [0,1]
+f = 0.01;                % Basal friction coefficient [0,1]
 % Rockslides, debris flows               0.01 – 0.3    Very low for wet, fast-moving slides; higher for dry or cohesive materials.
 % Frictional basal resistance (tan(ϕ)    0.1 – 0.7     Matches basal friction angle ϕ from 6° to \~35°.                           
 % Model tuning (inverse problem)         10^{-3} – 1   Often treated as a regularization or calibration parameter.                
 x_num = 100;             % Horizontal
 y_num = 100;             % Vertical
-g = 9.81;               % Gravitational acceleration (m/s^2)
+g = 9.81;                % Gravitational acceleration (m/s^2)
+max_distance = 100;       % m
 
 % % Get the actual coordinate ranges from your data
 x_min = min([min(data{1}.easting), min(data{2}.easting)]);
@@ -86,9 +87,10 @@ s_x = floor(size(A,2)/x_num);
 s_y = floor(size(A,1)/y_num);
 
 n = 1;
-for i = 1:y_num
-    for j = 1:x_num
-        Y_R(n)=y_R(i);
+for j = 1:x_num
+    for i = 1:y_num
+        i_rev = y_num-i+1;
+        Y_R(n)=y_R(i_rev);
         X_R(n)=x_R(j);
         index_y = 1+(i-1).*s_y;
         index_x = 1+(j-1).*s_x;
@@ -103,8 +105,7 @@ for i = 1:y_num
     end
 end
 
-Y_R = flip(Y_R);
-
+%Y_R = flip(Y_R);
 ptCloud = pointCloud([X_R',Y_R', HEIGHT']);
 
 figure()
@@ -123,43 +124,6 @@ for i = 1:size(data,2)
         dateArray{i}(n) = datetime(modifiedStr_temp, 'InputFormat', 'yyyyMMdd');
     end
 end
-
-%%
-% for n = 1:(size(data{1},2)-move)
-%     date_temp = data{1}.Properties.VariableNames{n+move};
-%     modifiedStr_temp = strrep(date_temp, 'x', '');
-%     dateArray_1(n) = datetime(modifiedStr_temp, 'InputFormat', 'yyyyMMdd');
-% end
-% for n = 1:(size(data{2},2)-move)
-%     date_temp = data{2}.Properties.VariableNames{n+move};
-%     modifiedStr_temp = strrep(date_temp, 'x', '');
-%     dateArray_2(n) = datetime(modifiedStr_temp, 'InputFormat', 'yyyyMMdd');
-% end
-% 
-% for n = 1:(size(data{3},2)-move)
-%     date_temp = data{3}.Properties.VariableNames{n+move};
-%     modifiedStr_temp = strrep(date_temp, 'x', '');
-%     dateArray_3(n) = datetime(modifiedStr_temp, 'InputFormat', 'yyyyMMdd');
-% end
-
-%% HERE CHECK THE DIMENSION, CHOOSE THE SMALLER
-% for i = 1:size(data,2)
-%     data_small_temp(i) = size(data{i},2); 
-% end
-% 
-% data_smallest = data{data_small_temp == min(data_small_temp)};
-% % data_smallest = data{3};
-% 
-% logical_idx = not(data_small_temp == min(data_small_temp));
-% 
-% m = 1;
-% for i = 1:size(logical_idx,2)
-%     if logical_idx(i) == 1
-%         dateArray_other{i} = dateArray{i};
-%         compare_data{m} = dateArray_other{i};
-%         m = m+1;
-%     end
-% end
 
 % Find the smallest dataset
 for i = 1:size(data,2)
@@ -186,8 +150,8 @@ vz_thickness = zeros(y_num, x_num);
 th_size = size(data_smallest,2)-move;
 thickness_evolution = zeros(y_num, x_num, th_size);
 area = zeros(1,size(data_smallest,2)-move);
-N = x_num * y_num;
-A = sparse(N, N);
+N = y_num * x_num;
+%A = sparse(N, N);
 final_thickness = 0;
 nn = size(data_smallest,2)-(move+1);
 
@@ -197,12 +161,6 @@ for n = (move+1):size(data_smallest,2)
 
     [dt, dateValue] = calculate_dt(data_smallest, n);
     
-    % idx_1 = search_closest(dateValue,compare_data{1});
-    % idx_2 = search_closest(dateValue,compare_data{2});
-    % % idx_1 = search_closest(dateValue,dateArray_1);
-    % % idx_2 = search_closest(dateValue,dateArray_2);
-    % 
-    % idx = [idx_1+move, n, idx_2+move]; %% THIS MUST CHANGE WHEN YOU CHANGE THE SOURCE DATA
     idx = [];
     compare_idx = 1;
     
@@ -218,54 +176,75 @@ for n = (move+1):size(data_smallest,2)
         end
     end
 
-    [v_x, v_y, v_z] = calculate_slope_velocity_smoothing_version_2(data, 270, 30, x, y, idx, 40); % SCOMPOSITION
-    vx = +v_x/dt; vy = -v_y/dt; vz = v_z/dt;
-    vy = zeros(y_num, x_num);
+    [d_x, d_y, d_z] = calculate_slope_velocity_smoothing_version_2(data, 270, 50, x, y, idx, max_distance); % SCOMPOSITION
+    vx = -d_x/dt; vy = -d_y/dt; %vz = d_z/dt;
+    %vx(vx < -6 | vx > 2) = 0;
+    vy = zeros(x_num, y_num);
 
     [interior_mask, moving_mask] = moving_area_detection(vx,vy);
     n_interior = sum(interior_mask(:));
-    area(n-move) = n_interior*x_num*y_num;
+    area(n-move) = n_interior*y_num*x_num;
 
     % SURFACE EVOLUTION
     % Compute thickness rate of change and update
-    for i = 2:y_num-1  % Skip boundaries
+    % SURFACE EVOLUTION - With rheological parameter f
+    for i = 2:y_num-1
         for j = 2:x_num-1
-           
-            if ~interior_mask(i,j)
-                vx(i,j) = 0; 
-                vy(i,j) = 0;  
+            i_rev = y_num-1-i+1;
+            if ~interior_mask(i_rev,j)
+                h_new(i_rev,j) = h(i_rev,j);
+                continue;
             end
            
-            % Terms from vx variations
-            if isnan(vy(i,j))
-                vy(i,j) = 0;
-            end
-            if isnan(vx(i,j))
-                vx(i,j) = 0;
-            end
+            % Handle NaN
+            if isnan(vy(i,j)), vy(i,j) = 0; end
+            if isnan(vx(i,j)), vx(i,j) = 0; end
+
+            % Effective velocities scaled by rheological parameter
+            v_eff_x = f * vx(i,j);
+            v_eff_y = f * vy(i,j);
             
-            term1_y = (f * vy(i,j) / (2*dx)) * (h(i-1,j) - h(i+1,j));
-            term2_y = f * ((vy(i+1,j) - vy(i-1,j)) / (2*dx)) * h(i,j);
+            % X-direction: ∂(h·f·vx)/∂x = f·vx·∂h/∂x + h·∂(f·vx)/∂x
+            term1_x = v_eff_x * (h(i,j+1) - h(i,j-1)) / (2*dx);
+            term2_x = h(i,j) * (f*vx(i,j+1) - f*vx(i,j-1)) / (2*dx);
             
-            % Terms from vy variations 
-            term1_x = (f * vx(i,j) / (2*dy)) * (h(i,j-1) - h(i,j+1));
-            term2_x = f * ((vx(i,j+1) - vx(i,j-1)) / (2*dy)) * h(i,j);
+            % Y-direction: ∂(h·f·vy)/∂y = f·vy·∂h/∂y + h·∂(f·vy)/∂y  
+            term1_y = v_eff_y * (h(i+1,j) - h(i-1,j)) / (2*dy);
+            term2_y = h(i,j) * (f*vy(i+1,j) - f*vy(i-1,j)) / (2*dy);
             
-            % Vz estimation
-            vz(i,j) = (term1_x - term2_x) - (term1_y - term2_y);
-            if isnan(vz(i,j))
-                vz(i,j) = 0;
-            end
+            % Total flux divergence
+            flux_divergence = (term1_x + term2_x) + (term1_y + term2_y);
+            
+            % Mass conservation: ∂h/∂t = -∇·(h·f·v)
+            dh_dt = -flux_divergence;
+
+            % Prevent positive values
+            %dh_dt = max(dh_dt, 0);
+            
+            if isnan(dh_dt), dh_dt = 0; end
+            
+            delta_h =  dt * dh_dt / 1000;
+            % Prevent negative thickness
+            delta_h = max(delta_h, 0);
+             
             % Update thickness
-            h_new(i,j) = h(i,j) - dt * vz(i,j)/1000;% we are in mm
+            h_new(i_rev,j) = h(i_rev,j) + dt * dh_dt / 1000;
+            
+        
         end
     end
     
     % Apply boundary conditions (zero gradient)
-    h_new(:,1) = h_initial(:,1);      % Left boundary
+    h_new(:,1) = h_initial(:,1);     % Left boundary
     h_new(:,end) = h_initial(:,end); % Right boundary
     h_new(1,:) = h_initial(1,:);      % Bottom boundary
     h_new(end,:) = h_initial(end,:); % Top boundary
+    
+    % h_new(:,1) = h_new(:,2);     % Left boundary
+    % h_new(:,end) = h_new(:,end-1); % Right boundary
+    % h_new(1,:) = h_new(2,:);      % Bottom boundary
+    % h_new(end,:) = h_new(end-1,:); % Top boundary
+
 
     h = h_new; 
 
@@ -296,7 +275,7 @@ figure()
 mask_display = zeros(y_num, x_num);
 mask_display(moving_mask) = 1;           % Moving area in blue
 mask_display(interior_mask) = 2;         % Interior points in red
-imagesc(x, flip(y), mask_display);
+imagesc(x, y, mask_display);
 colormap(gca, [1 1 1; 0 0 1; 1 0 0]);   % White, Blue, Red
 title('Calculation Domains');
 xlabel('Easting (m)');
@@ -328,14 +307,6 @@ colormap(custom_colormap);
 colorbar;
 title('vx - Downslope Velocity (m/s)');
 xlabel('Easting'); ylabel('Northing');
-% Add quiver plot on top
-% hold on;
-% % Downsample the vectors for clearer visualization
-% skip = 5; % Adjust this value based on your data density
-% quiver(x(1:skip:end), y(1:skip:end),...
-%        vx(1:skip:end,1:skip:end), vy(1:skip:end,1:skip:end),...
-%        'k', 'LineWidth', 1, 'AutoScale', 'on', 'AutoScaleFactor', 0.8);
-% hold off;
 
 % Plot vy
 subplot(1, 2, 2);
@@ -360,11 +331,10 @@ fprintf('estimated landlide thickness method for circular geometry: %.2f [m]\n',
 fprintf('estimated landlide thickness method for unknown geometry: %.2f [m]\n', W);
 
 %% Visualization
-figure('Position', [100, 100, 1200, 800]);
-
+figure()
 % Plot Initial velocity field
 subplot(1,2,1);
-contourf(X, Y, vx, 20, 'LineStyle', 'none');
+contourf(X, Y, flip(vx), 20, 'LineStyle', 'none');
 colorbar;
 title('Initial Velocity Field (vx) [mm/year]');
 xlabel('Distance (m)'); ylabel('Width (m)');
@@ -401,7 +371,7 @@ xlabel('Distance (m)'); ylabel('Width (m)');
 % Plot Thickness change
 subplot(2,2,3);
 thickness_change = h - h_initial;
-contourf(X, Y, flip(thickness_change), 20, 'LineStyle', 'none');
+contourf(X, Y, thickness_change, 20, 'LineStyle', 'none');
 colorbar;
 title('Thickness Change [m]');
 xlabel('Distance (m)'); ylabel('Width (m)');
@@ -409,8 +379,8 @@ xlabel('Distance (m)'); ylabel('Width (m)');
 
 % Plot Velocity divergence (related to thickness change)
 subplot(2,2,4);
-[dvx_dx, ~] = gradient(vx, dx, dy);
-contourf(X, Y, flip(dvx_dx), 20, 'LineStyle', 'none');  % Negative divergence = thickening
+[dvx_dx, ~] = gradient(vx, dy, dx);
+contourf(X, Y, flip(dvx_dx,1), 20, 'LineStyle', 'none');  % Negative divergence = thickening
 colorbar;
 title('Velocity Divergence');
 xlabel('Distance (m)'); ylabel('Width (m)'); 
@@ -433,17 +403,17 @@ fprintf('Maximum thickness change: %.0f m\n', ...
 time_snapshots = [round(th_size/4), round(th_size/2), round(3*th_size/4)];
 
 % Define your oblique section (example coordinates - adjust these)
-% % Grosotto
-% x_start = x(5);   y_start =y(10);      % Start point
-% x_end = x(30);   y_end = y(30);       % End point (diagonal example)
+% Grosotto
+x_start = x(5);   y_start =y(10);      % Start point
+x_end = x(30);   y_end = y(30);       % End point (diagonal example)
 
 % % Mausuccio
 % x_start = x(35);   y_start =y(70);      % Start point
 % x_end = x(end);   y_end = y(40);       % End point (diagonal example)
 
 % Alcoy
-x_start = x(15);   y_start =y(43);      % Start point
-x_end = x(end);   y_end = y(43);       % End point (diagonal example)
+% x_start = x(15);   y_start =y(43);      % Start point
+% x_end = x(end);   y_end = y(43);       % End point (diagonal example)
 
 % lims = [x_start x_end y_start y_end];
 % First create the 3D surface plot
@@ -539,7 +509,8 @@ ylabel('Thickness difference [m]');
 % temp_thickness = hf_optimal / f_optimal;
 % 
 % thickness = smooth_thickness(temp_thickness);
-%thickness = temp_thickness;
+% thickness = temp_thickness;
+
 thickness = final_thickness;
 
 t_line = interp2(X, Y, thickness, x_line, y_line);
@@ -609,7 +580,6 @@ grid on;
 
 sgtitle('Landslide Thickness Estimation Results');
 
-
 %Plot Calculation masks
 figure()
 mask_display = zeros(y_num, x_num);
@@ -623,16 +593,16 @@ ylabel('Northing (m)');
 axis equal tight;
 
 %% EXPORT FOR RS3
-h_export = h_initial - h_new;
+h_export = h_new - h_initial;
 %X_f = flip(X);
 Y_f = Y;
-h_f = flip(h_initial);
+h_f = h_initial;
 %%
 
 % MASUCCIO
-PTCLOUD = pointCloud([X(:) Y_f(:) h_initial(:)]);
-X_distance = min(X(:)) + xsize/2;
-Y_distance = min(Y(:)) + ysize/2;
+PTCLOUD = pointCloud([X(:) flip(Y_f(:)) h_initial(:)]);
+X_distance = min(X(:));% + xsize/2;
+Y_distance = min(Y(:));% + ysize/2;
 rotationAngles = [0 0 0];
 % X_distance = min(X(:));
 % Y_distance = min(Y(:));
@@ -662,32 +632,31 @@ PTCLOUD_R_2 = pctransform(PTCLOUD_R,tform);
 % tform = rigidtform3d(rotationAngles,translation);
 % PTCLOUD_R_2 = pctransform(PTCLOUD_R,tform);
 
+figure
+pcshow(PTCLOUD)
+xlabel('X')
+ylabel('Y')
+zlabel('Z')
 
-% figure
-% pcshow(PTCLOUD)
-% xlabel('X')
-% ylabel('Y')
-% zlabel('Z')
-% 
-% figure
-% pcshow(PTCLOUD_R)
-% xlabel('X')
-% ylabel('Y')
-% zlabel('Z')
+figure
+pcshow(PTCLOUD_R)
+xlabel('X')
+ylabel('Y')
+zlabel('Z')
 
 %
 %%
-X_T = X(:); Y_T = Y_f(:); Z_T = h_f(:);
+X_T = X(:); Y_T = flip(Y_f(:)); Z_T = h_f(:);
 %X_T = PTCLOUD_R_2.Location(:,1); Y_T = PTCLOUD_R_2.Location(:,2); Z_T = PTCLOUD_R_2.Location(:,3);
 Tls = ["ID" "X" "Y" "Z" "H_disp"];
 id = (1:length(Z_T(:)))';
 %T = [id X_T Y_T+10420 Z_T+200 h_export(:)];
-T = [id X_T+8320 Y_T+4500 Z_T+2000 flip(h_export(:))];
+T = [id X_T Y_T Z_T h_export(:)];
 T_c = T(isfinite(T(:,5)), :);
-T_c = T_c(T_c(:,5)>-5,:);
+%T_c = T_c(T_c(:,5)>-5,:);
 T_f = T_c(isfinite(T_c(:, 4)), :);
-writematrix(Tls,'Masuccio_Scomposition_rotated.csv','Delimiter',';')
-writematrix(T_f,'Masuccio_Scomposition_rotated.csv','WriteMode','append','Delimiter',';')
+writematrix(Tls,'C:\Users\Francion_Specialist2\Documents\Grosotto\Grosotto_Scomposition.csv','Delimiter',';')
+writematrix(T_f,'C:\Users\Francion_Specialist2\Documents\Grosotto\Grosotto_Scomposition.csv','WriteMode','append','Delimiter',';')
 
 %% FUNCTIONS
 function final_thickness = smooth_thickness(thickness)
@@ -769,7 +738,7 @@ function [interior_mask, moving_mask] = moving_area_detection(vx,vy)
     %    sum(moving_mask(:)), 100*sum(moving_mask(:))/numel(moving_mask));
 
     % Define interior points within the moving area, excluding boundaries
-    interior_mask = moving_mask;
+    interior_mask = flip(moving_mask);
 
     % Create boundary buffer - exclude points too close to moving area boundary
     boundary_buffer = 2;
