@@ -4,7 +4,7 @@ function [DK_grid, DT_grid, DI_grid] = calculate_slope_velocity(data, slope_azim
     %   slope_azimuth_deg: Slope azimuth angle (degrees)
     %   slope_angle_deg: Slope inclination angle (degrees)
     %   x_grid, y_grid: Grid coordinates
-    %   epgs: EPSG code (for coordinate selection)  
+    %   epgs: EPSG code (for coordinate selection)
 
     % Slope parameters (α = slope angle, β = slope azimuth)
     alpha = deg2rad(slope_angle_deg); % Slope inclination angle (α)
@@ -33,9 +33,9 @@ function [DK_grid, DT_grid, DI_grid] = calculate_slope_velocity(data, slope_azim
             % if isnan(los_t{k}(i,j)) || isnan(los_t{k+1}(i,j)) || isnan(los_t{k+2}(i,j))
             %     continue;
             % end
-            % 
+            %
             for n = 1:s_z
-                [a,b,c] = components(inc_t{n},hdg_t{n},alpha,beta,i,j); 
+                [a,b,c] = components(inc_t{n},hdg_t{n},alpha,beta,i,j);
                 a_t{n} = a; b_t{n} = b; c_t{n} = c;
             end
             % --- Set up the system of equations ---
@@ -82,12 +82,12 @@ function [inc,hdg,los] = read_sar(data, epgs, X, Y)
     los = F_los(X, Y);
 end
 
-function [a,b,c] = components(inc,hdg,alpha,beta,i,j) 
-    % --- Compute projection coefficients (a, b, c) for ascending ---
+function [a,b,c] = components(inc,hdg,alpha,beta,i,j)
+    % --- Compute projection coefficients (a, b, c) ---
     theta = inc(i,j); % Incidence angle (θ)
     phi = hdg(i,j);   % Satellite heading (φ)
 
-    a = cos(theta)*cos(alpha)*sin(beta) + sin(theta)*sin(phi)*cos(alpha)*cos(beta) + sin(theta)*cos(phi)*sin(alpha);
-    b = -cos(theta)*sin(beta) + sin(theta)*sin(phi)*cos(beta);
-    c = cos(theta)*sin(alpha)*sin(beta) + sin(theta)*sin(phi)*sin(alpha)*cos(beta) - sin(theta)*cos(phi)*cos(alpha);
+    a = -sin(theta)*cos(phi)*cos(alpha)*sin(beta) + sin(theta)*sin(phi)*cos(alpha)*cos(beta) - cos(theta)*sin(alpha);
+    b = -sin(theta)*cos(phi)*cos(beta) - sin(theta)*sin(phi)*sin(beta);
+    c = -sin(theta)*cos(phi)*sin(alpha)*sin(beta) + sin(theta)*sin(phi)*sin(alpha)*cos(beta) + cos(theta)*cos(alpha);
 end

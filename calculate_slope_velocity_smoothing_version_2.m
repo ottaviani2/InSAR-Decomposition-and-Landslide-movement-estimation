@@ -37,12 +37,12 @@ for i = 1:s_z
     los_t{i}(~valid_mask_t{i}) = NaN;
     inc_t{i}(~valid_mask_t{i}) = NaN;
     hdg_t{i}(~valid_mask_t{i}) = NaN;
-    
+
     % Now interpolate to fill the entire grid
     los_t{i} = interpolate_grid(los_t{i}, X, Y);
     inc_t{i} = interpolate_grid(inc_t{i}, X, Y);
     hdg_t{i} = interpolate_grid(hdg_t{i}, X, Y);
-    
+
     fprintf('Dataset %d: Interpolated across entire surface\n', i);
 end
 
@@ -55,11 +55,11 @@ DI_grid = nan(nrows, ncols); % Normal motion (perpendicular to slope)
 % Loop over ALL grid points (no validity mask check needed since we interpolated everywhere)
 for i = 1:nrows
     for j = 1:ncols
-        
+
         % Collect LOS velocities and geometry
         los_values = zeros(s_z, 1);
         valid_data = true;
-        
+
         for n = 1:s_z
             los_values(n) = los_t{n}(i,j);
             if isnan(los_values(n))
@@ -67,18 +67,18 @@ for i = 1:nrows
                 break;
             end
         end
-        
+
         % Only proceed if all data is valid
         if valid_data
             % Calculate projection coefficients for each dataset
             A = zeros(s_z, 3);
             R = los_values;
-            
+
             for n = 1:s_z
                 [a,b,c] = components(inc_t{n}, hdg_t{n}, alpha, beta, i, j);
                 A(n,:) = [a, b, c];
             end
-            
+
             % Check if we have valid geometry coefficients
             if ~any(isnan(A(:)))
                 % Solve using least squares
@@ -99,39 +99,39 @@ end
 
 function smoothed_grid = interpolate_grid(grid, X, Y)
     % Smooth the grid using Gaussian filtering and interpolate NaN values
-    
+
     % Count NaN values
     nan_mask = isnan(grid);
     nan_count = sum(nan_mask(:));
-    
+
     fprintf('  Processing grid: %d NaN values out of %d total points\n', nan_count, numel(grid));
-    
+
     % Parameters for Gaussian smoothing
     sigma = 1.5;  % Standard deviation of Gaussian kernel (adjust for more/less smoothing)
     kernel_size = 2*ceil(2*sigma) + 1; % Kernel size (typically 6*sigma + 1)
-    
+
     % Step 1: First fill NaN values if they exist
     if nan_count > 0
         grid_filled = fill_nan_values(grid, X, Y);
     else
         grid_filled = grid;
     end
-    
+
     % Apply Gaussian smoothing
     smoothed_grid = gaussian_smooth(grid_filled, sigma, kernel_size);
-    
+
     fprintf('  Applied Gaussian smoothing with sigma=%.2f\n', sigma);
 end
 
 function filled_grid = fill_nan_values(grid, X, Y)
     % Fill NaN values before Gaussian smoothing
-    
+
     [rows, cols] = size(grid);
     filled_grid = grid;
-    
+
     % Find valid points
     valid_mask = ~isnan(grid);
-    
+
     if sum(valid_mask(:)) < 3
         % Not enough valid points, fill with mean
         mean_val = nanmean(grid(:));
@@ -141,14 +141,14 @@ function filled_grid = fill_nan_values(grid, X, Y)
         filled_grid(isnan(filled_grid)) = mean_val;
         return;
     end
-    
+
     % Use scatteredInterpolant for initial fill
     valid_x = X(valid_mask);
     valid_y = Y(valid_mask);
     valid_values = grid(valid_mask);
-    
+
     F = scatteredInterpolant(valid_x, valid_y, valid_values, 'linear', 'nearest');
-    
+
     % Fill NaN locations
     nan_mask = isnan(filled_grid);
     if sum(nan_mask(:)) > 0
@@ -160,12 +160,12 @@ end
 
 function smoothed = gaussian_smooth(grid, sigma, kernel_size)
     % Apply Gaussian smoothing to the grid
-    
+
     % Create Gaussian kernel
     [x, y] = meshgrid(-(kernel_size-1)/2:(kernel_size-1)/2, -(kernel_size-1)/2:(kernel_size-1)/2);
     kernel = exp(-(x.^2 + y.^2) / (2*sigma^2));
     kernel = kernel / sum(kernel(:)); % Normalize
-    
+
     % Apply convolution with proper boundary handling
     if exist('imfilter', 'file') == 2
         % Use imfilter if Image Processing Toolbox is available
@@ -173,13 +173,13 @@ function smoothed = gaussian_smooth(grid, sigma, kernel_size)
     else
         % Use conv2 with manual padding
         pad_size = floor(kernel_size/2);
-        
+
         % Pad the grid by replicating edge values
         padded_grid = padarray(grid, [pad_size pad_size], 'replicate');
-        
+
         % Apply convolution
         smoothed_padded = conv2(padded_grid, kernel, 'same');
-        
+
         % Remove padding
         smoothed = smoothed_padded(pad_size+1:end-pad_size, pad_size+1:end-pad_size);
     end
@@ -196,12 +196,12 @@ function [inc,hdg,los,valid_mask] = read_sar(data, X, Y, idx, max_distance)
     data_inc = data.incidence_angle(valid_data_mask);
     data_hdg = data.track_angle(valid_data_mask);
     data_los = data.mean_velocity(valid_data_mask);
-    
+
     % Interpolate data onto the grid
     F_inc = scatteredInterpolant(data_x, data_y, data_inc, 'linear',  'nearest');
     F_hdg = scatteredInterpolant(data_x, data_y, data_hdg, 'linear',  'nearest');
     F_los = scatteredInterpolant(data_x, data_y, data{:,idx}, 'linear',  'nearest');
-        
+
     % Interpolate values
     inc = deg2rad(F_inc(X, Y));
     hdg = deg2rad(F_hdg(X, Y));
@@ -230,13 +230,13 @@ function [inc,hdg,los,valid_mask] = read_sar(data, X, Y, idx, max_distance)
         end
     end
 end
-    
+
 function [a,b,c] = components(inc,hdg,alpha,beta,i,j)
     % --- Compute projection coefficients (a, b, c) ---
     theta = inc(i,j); % Incidence angle (θ)
     phi = hdg(i,j); % Satellite heading (φ)
-    
-    a = cos(theta)*cos(alpha)*sin(beta) + sin(theta)*sin(phi)*cos(alpha)*cos(beta) + sin(theta)*cos(phi)*sin(alpha);
-    b = -cos(theta)*sin(beta) + sin(theta)*sin(phi)*cos(beta);
-    c = cos(theta)*sin(alpha)*sin(beta) + sin(theta)*sin(phi)*sin(alpha)*cos(beta) - sin(theta)*cos(phi)*cos(alpha);
+
+    a = -sin(theta)*cos(phi)*cos(alpha)*sin(beta) + sin(theta)*sin(phi)*cos(alpha)*cos(beta) - cos(theta)*sin(alpha);
+    b = -sin(theta)*cos(phi)*cos(beta) - sin(theta)*sin(phi)*sin(beta);
+    c = -sin(theta)*cos(phi)*sin(alpha)*sin(beta) + sin(theta)*sin(phi)*sin(alpha)*cos(beta) + cos(theta)*cos(alpha);
 end
